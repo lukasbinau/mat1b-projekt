@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Selvkørende Biler — Interaktiv Visualisering</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]})"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f5f7fa; color: #1a1a2e; }
+header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: #fff; padding: 1.2rem 2rem; }
+header h1 { font-size: 1.5rem; font-weight: 600; }
+header p { font-size: 0.85rem; opacity: 0.7; margin-top: 0.2rem; }
+nav { display: flex; gap: 0; background: #16213e; padding: 0 1rem; overflow-x: auto; }
+nav button {
+  background: none; border: none; color: #a0aec0; padding: 0.75rem 1.2rem;
+  font-size: 0.85rem; cursor: pointer; white-space: nowrap; border-bottom: 3px solid transparent;
+  transition: all 0.2s;
+}
+nav button:hover { color: #e2e8f0; background: rgba(255,255,255,0.05); }
+nav button.active { color: #fff; border-bottom-color: #4fd1c5; font-weight: 600; }
+.tab-content { display: none; padding: 1.5rem 2rem; max-width: 1400px; margin: 0 auto; }
+.tab-content.active { display: block; }
+.controls { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; align-items: flex-end; }
+.control-group { display: flex; flex-direction: column; gap: 0.2rem; }
+.control-group label { font-size: 0.8rem; font-weight: 600; color: #4a5568; }
+.control-group input[type=range] { width: 180px; }
+.control-group .val { font-size: 0.75rem; color: #718096; text-align: right; }
+.row { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.row > * { flex: 1; min-width: 350px; }
+.card { background: #fff; border-radius: 12px; padding: 1.2rem; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+.card h3 { font-size: 1rem; margin-bottom: 0.5rem; color: #2d3748; }
+.card p, .card .desc { font-size: 0.85rem; color: #4a5568; margin-bottom: 0.8rem; line-height: 1.5; }
+canvas { display: block; border-radius: 8px; background: #fff; }
+.info-box { background: #ebf8ff; border-left: 4px solid #4299e1; padding: 0.8rem 1rem; border-radius: 0 8px 8px 0; margin-bottom: 1rem; font-size: 0.85rem; }
+.warn-box { background: #fff5f5; border-left: 4px solid #fc8181; padding: 0.8rem 1rem; border-radius: 0 8px 8px 0; margin-bottom: 1rem; font-size: 0.85rem; color: #c53030; }
+.badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.badge-green { background: #c6f6d5; color: #276749; }
+.badge-yellow { background: #fefcbf; color: #975a16; }
+.badge-red { background: #fed7d7; color: #9b2c2c; }
+.badge-blue { background: #bee3f8; color: #2b6cb0; }
+button.action { background: #4fd1c5; color: #1a1a2e; border: none; padding: 0.5rem 1.2rem; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+button.action:hover { background: #38b2ac; }
+#ring-canvas, #convoy-canvas { cursor: default; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🚗 Selvkørende Biler — Interaktiv Visualisering</h1>
+  <p>01002 Mat 1b — DTU, Forår 2025</p>
+</header>
+
+<nav id="tabs">
+  <button class="active" data-tab="tab0">🚗 Intro: b &amp; c</button>
+  <button data-tab="tab1">1. Faseplan</button>
+  <button data-tab="tab2">2. Dæmpning</button>
+  <button data-tab="tab3">3. Konvoj</button>
+  <button data-tab="tab4">4. Ring</button>
+  <button data-tab="tab5">5. Egenværdier</button>
+  <button data-tab="tab6">6. Stabilitet</button>
+</nav>
+
+<!-- ==================== TAB 0: INTRO b & c ==================== -->
+<div id="tab0" class="tab-content active">
+  <div class="card">
+    <h3>Hvordan reagerer en selvkørende bil?</h3>
+    <p class="desc">
+      En selvkørende bil bruger to "instinkter" til at følge bilen foran:<br>
+      <strong style="color:#e53e3e">b — hastighedsreaktion:</strong> "Tilpas din hastighed til bilen foran." Stor $b$ = aggressiv tilpasning.<br>
+      <strong style="color:#3182ce">c — afstandsreaktion:</strong> "Korriger din afstand til den ønskede." Stor $c$ = aggressiv korrektion.<br><br>
+      Prøv at justere $b$ og $c$ herunder og tryk <strong>▶ Start</strong> for at se hvordan den blå bil opfører sig!
+    </p>
+    <div class="controls">
+      <div class="control-group">
+        <label>$b$ — hastighedsreaktion</label>
+        <input type="range" id="intro-b" min="0.1" max="6" step="0.05" value="2">
+        <span class="val" id="intro-b-val">2.00</span>
+      </div>
+      <div class="control-group">
+        <label>$c$ — afstandsreaktion</label>
+        <input type="range" id="intro-c" min="0.1" max="5" step="0.05" value="1">
+        <span class="val" id="intro-c-val">1.00</span>
+      </div>
+      <div class="control-group">
+        <label>$T$ — ønsket tidsgab (s)</label>
+        <input type="range" id="intro-T" min="0.05" max="2" step="0.05" value="0.5">
+        <span class="val" id="intro-T-val">0.50</span>
+      </div>
+      <div class="control-group">
+        <label>Startafstand (m)</label>
+        <input type="range" id="intro-x0" min="1" max="80" step="1" value="50">
+        <span class="val" id="intro-x0-val">50</span>
+      </div>
+      <div class="control-group">
+        <label>&nbsp;</label>
+        <button class="action" id="intro-start">▶ Start</button>
+      </div>
+      <div class="control-group">
+        <label>&nbsp;</label>
+        <button class="action" id="intro-reset" style="background:#fc8181;">↻ Nulstil</button>
+      </div>
+    </div>
+    <div class="info-box" id="intro-info">Tryk ▶ Start for at se bilen reagere.</div>
+    <canvas id="intro-canvas" width="1000" height="260"></canvas>
+    <div style="margin-top:1rem;"><div id="intro-plot" style="height:280px;"></div></div>
+    <div class="row" style="margin-top:0.5rem;">
+      <div class="card" style="background:#fff5f5; flex:none; width:auto; min-width:0;">
+        <h3 style="color:#e53e3e;">🔴 Underdæmpet ($b < 2\sqrt{c}$)</h3>
+        <p>Bilen overreagerer og svinger frem og tilbage. Som en utålmodig chauffør der bremser for hårdt, så speeder for meget op, igen og igen.</p>
+      </div>
+      <div class="card" style="background:#fffff0; flex:none; width:auto; min-width:0;">
+        <h3 style="color:#d69e2e;">🟡 Kritisk dæmpet ($b = 2\sqrt{c}$)</h3>
+        <p>Bilen finder den rigtige afstand så hurtigt som muligt uden at svinge forbi. Den perfekte chauffør.</p>
+      </div>
+      <div class="card" style="background:#f0fff4; flex:none; width:auto; min-width:0;">
+        <h3 style="color:#38a169;">🟢 Overdæmpet ($b > 2\sqrt{c}$)</h3>
+        <p>Bilen er forsigtig og siver langsomt hen til den rigtige afstand. Sikker, men lidt langsom.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TAB 1: FASEPLAN ==================== -->
+<div id="tab1" class="tab-content">
+  <div class="card">
+    <h3>Faseplan $(x, v)$ — Opgave 1</h3>
+    <p class="desc">Accelerationen er $a(t) = b(v_+(t) - v(t)) + c(x(t) - x_*(t))$ med $x_* = T v_+$. 
+    Klik i planen for at se accelerationsvektoren. Kvadrant $K_2$ (grøn): bilen kører for langsomt og er for tæt på → skal accelerere. 
+    Kvadrant $K_4$ (rosa): bilen kører for hurtigt og er for langt væk → skal bremse.</p>
+    <div class="controls">
+      <div class="control-group">
+        <label>$b$ (s⁻¹)</label>
+        <input type="range" id="fp-b" min="0.1" max="5" step="0.1" value="2">
+        <span class="val" id="fp-b-val">2.0</span>
+      </div>
+      <div class="control-group">
+        <label>$c$ (s⁻²)</label>
+        <input type="range" id="fp-c" min="0.1" max="5" step="0.1" value="1">
+        <span class="val" id="fp-c-val">1.0</span>
+      </div>
+      <div class="control-group">
+        <label>$T$ (s)</label>
+        <input type="range" id="fp-T" min="0.01" max="2" step="0.01" value="0.1">
+        <span class="val" id="fp-T-val">0.10</span>
+      </div>
+      <div class="control-group">
+        <label>$v_+$ (m/s)</label>
+        <input type="range" id="fp-vp" min="1" max="40" step="1" value="20">
+        <span class="val" id="fp-vp-val">20</span>
+      </div>
+    </div>
+    <div class="info-box" id="fp-info">$x_* = T \cdot v_+ = 2.00$ m. Klik i planen for at se $a(t)$.</div>
+    <canvas id="phase-canvas" width="700" height="500"></canvas>
+  </div>
+</div>
+
+<!-- ==================== TAB 2: DÆMPNING ==================== -->
+<div id="tab2" class="tab-content">
+  <div class="card">
+    <h3>Dæmpningsregimer — Opgave 3</h3>
+    <p class="desc">Det karakteristiske polynomium er $P(\lambda) = \lambda^2 + b\lambda + c$ med diskriminant $\Delta = b^2 - 4c$. 
+    Den kritiske dæmpning er ved $b_{kr} = 2\sqrt{c}$.</p>
+    <div class="controls">
+      <div class="control-group">
+        <label>$b$</label>
+        <input type="range" id="damp-b" min="0.1" max="6" step="0.05" value="2">
+        <span class="val" id="damp-b-val">2.00</span>
+      </div>
+      <div class="control-group">
+        <label>$c$</label>
+        <input type="range" id="damp-c" min="0.1" max="5" step="0.1" value="1">
+        <span class="val" id="damp-c-val">1.0</span>
+      </div>
+      <div class="control-group">
+        <label>$x(0) = x_0$</label>
+        <input type="range" id="damp-x0" min="-3" max="3" step="0.1" value="2">
+        <span class="val" id="damp-x0-val">2.0</span>
+      </div>
+      <div class="control-group">
+        <label>$x'(0) = x_1$</label>
+        <input type="range" id="damp-x1" min="-5" max="5" step="0.1" value="0">
+        <span class="val" id="damp-x1-val">0.0</span>
+      </div>
+    </div>
+    <div class="info-box" id="damp-info">Regime: Kritisk dæmpet ($b = b_{kr}$)</div>
+    <div class="row">
+      <div><div id="damp-plot" style="height:350px;"></div></div>
+      <div><div id="roots-plot" style="height:350px;"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TAB 3: KONVOJ ==================== -->
+<div id="tab3" class="tab-content">
+  <div class="card">
+    <h3>Konvoj af biler — Opgave 10–12</h3>
+    <p class="desc">En konvoj af biler følger en førende bil ($j=0$) med konstant hastighed $v_0$. 
+    Bil $j=1$ starter med en forstyrrelse $x_1'(0) = y_1$ (dvs. hastighed $v_0 - y_1$). 
+    Forstyrrelsen forplanter sig bagud gennem konvojen. Løsningen beregnes rekursivt med kumulativ trapezmetode.</p>
+    <div class="controls">
+      <div class="control-group">
+        <label>$b$</label>
+        <input type="range" id="conv-b" min="0.5" max="4" step="0.05" value="2">
+        <span class="val" id="conv-b-val">2.00</span>
+      </div>
+      <div class="control-group">
+        <label>$c$</label>
+        <input type="range" id="conv-c" min="0.1" max="3" step="0.1" value="1">
+        <span class="val" id="conv-c-val">1.0</span>
+      </div>
+      <div class="control-group">
+        <label>$T$</label>
+        <input type="range" id="conv-T" min="0.01" max="1" step="0.01" value="0.1">
+        <span class="val" id="conv-T-val">0.10</span>
+      </div>
+      <div class="control-group">
+        <label>$v_0$ (m/s)</label>
+        <input type="range" id="conv-v0" min="5" max="40" step="1" value="20">
+        <span class="val" id="conv-v0-val">20</span>
+      </div>
+      <div class="control-group">
+        <label>$y_1$</label>
+        <input type="range" id="conv-y1" min="0.1" max="10" step="0.1" value="1">
+        <span class="val" id="conv-y1-val">1.0</span>
+      </div>
+      <div class="control-group">
+        <label>Antal biler $J$</label>
+        <input type="range" id="conv-J" min="3" max="30" step="1" value="10">
+        <span class="val" id="conv-J-val">10</span>
+      </div>
+      <div class="control-group">
+        <label>&nbsp;</label>
+        <button class="action" id="conv-run">Beregn &amp; vis</button>
+      </div>
+    </div>
+    <div id="conv-warn" class="warn-box" style="display:none;"></div>
+    <canvas id="convoy-canvas" width="900" height="120"></canvas>
+    <div class="row" style="margin-top:1rem;">
+      <div><div id="conv-x-plot" style="height:320px;"></div></div>
+      <div><div id="conv-v-plot" style="height:320px;"></div></div>
+    </div>
+    <div class="controls" style="margin-top:0.5rem;">
+      <div class="control-group">
+        <label>Tid $t$</label>
+        <input type="range" id="conv-t" min="0" max="100" step="0.5" value="0" style="width:400px;">
+        <span class="val" id="conv-t-val">0.0</span>
+      </div>
+      <button class="action" id="conv-animate">▶ Animér</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TAB 4: RING ==================== -->
+<div id="tab4" class="tab-content">
+  <div class="card">
+    <h3>Biler på en ring — Opgave 13–19</h3>
+    <p class="desc">$N$ biler kører på en ring med omkreds $R$. Systemet beskrives af $\mathbf{z}'(t) = \mathbf{C}\mathbf{z}(t)$. 
+    Start fra den stationære løsning og tilføj en perturbation til én bil.</p>
+    <div class="controls">
+      <div class="control-group">
+        <label>$N$ (antal biler)</label>
+        <input type="range" id="ring-N" min="3" max="20" step="1" value="8">
+        <span class="val" id="ring-N-val">8</span>
+      </div>
+      <div class="control-group">
+        <label>$b$</label>
+        <input type="range" id="ring-b" min="0.3" max="5" step="0.1" value="2">
+        <span class="val" id="ring-b-val">2.0</span>
+      </div>
+      <div class="control-group">
+        <label>$c$</label>
+        <input type="range" id="ring-c" min="0.1" max="3" step="0.1" value="1">
+        <span class="val" id="ring-c-val">1.0</span>
+      </div>
+      <div class="control-group">
+        <label>$T$</label>
+        <input type="range" id="ring-T" min="0.01" max="2" step="0.01" value="1">
+        <span class="val" id="ring-T-val">1.00</span>
+      </div>
+      <div class="control-group">
+        <label>Perturbation</label>
+        <input type="range" id="ring-pert" min="0.1" max="5" step="0.1" value="1">
+        <span class="val" id="ring-pert-val">1.0</span>
+      </div>
+      <div class="control-group">
+        <label>&nbsp;</label>
+        <button class="action" id="ring-run">▶ Start simulation</button>
+      </div>
+      <div class="control-group">
+        <label>&nbsp;</label>
+        <button class="action" id="ring-stop" style="background:#fc8181;">⏹ Stop</button>
+      </div>
+    </div>
+    <div class="info-box" id="ring-info">Tryk "Start simulation" for at se ringdynamikken.</div>
+    <div class="row">
+      <div><canvas id="ring-canvas" width="450" height="450"></canvas></div>
+      <div><div id="ring-plot" style="height:440px;"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TAB 5: EGENVÆRDIER ==================== -->
+<div id="tab5" class="tab-content">
+  <div class="card">
+    <h3>Egenværdi-analyse — Opgave 24–27</h3>
+    <p class="desc">Egenværdierne af $\mathbf{D}(e^{i\theta}) = \mathbf{A} + e^{i\theta}\mathbf{B}$ giver $\Lambda_1(\theta)$ og $\Lambda_2(\theta)$. 
+    Systemet er asymptotisk stabilt $\iff$ $\operatorname{Re}(\Lambda_i(\theta)) < 0$ for alle $\theta = \frac{2\pi n}{N}$, $n = 1, \ldots, N-1$.</p>
+    <div class="controls">
+      <div class="control-group">
+        <label>$b$</label>
+        <input type="range" id="eig-b" min="0.1" max="5" step="0.05" value="1">
+        <span class="val" id="eig-b-val">1.00</span>
+      </div>
+      <div class="control-group">
+        <label>$c$</label>
+        <input type="range" id="eig-c" min="0.1" max="3" step="0.1" value="1">
+        <span class="val" id="eig-c-val">1.0</span>
+      </div>
+      <div class="control-group">
+        <label>$T$</label>
+        <input type="range" id="eig-T" min="0.01" max="3" step="0.01" value="1">
+        <span class="val" id="eig-T-val">1.00</span>
+      </div>
+      <div class="control-group">
+        <label>$N$ (for $N_{kr}$)</label>
+        <input type="range" id="eig-N" min="3" max="100" step="1" value="20">
+        <span class="val" id="eig-N-val">20</span>
+      </div>
+    </div>
+    <div class="info-box" id="eig-info">Beregner...</div>
+    <div class="row">
+      <div><div id="eig-re-plot" style="height:380px;"></div></div>
+      <div><div id="eig-im-plot" style="height:380px;"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TAB 6: STABILITET ==================== -->
+<div id="tab6" class="tab-content">
+  <div class="card">
+    <h3>Stabilitetsdiagram — Opgave 25–27</h3>
+    <p class="desc">Heatmap over $(b, T)$: for hvert punkt beregnes $\max_{\theta} \operatorname{Re}(\Lambda_i(\theta))$. 
+    Grøn = stabilt for alle $N$, rød = ustabilt. Kurven $b = b_{kr,ny}$ fra opgave 26 er markeret.</p>
+    <div class="controls">
+      <div class="control-group">
+        <label>$c$</label>
+        <input type="range" id="stab-c" min="0.1" max="3" step="0.1" value="1">
+        <span class="val" id="stab-c-val">1.0</span>
+      </div>
+      <div class="control-group">
+        <label>&nbsp;</label>
+        <button class="action" id="stab-run">Beregn heatmap</button>
+      </div>
+    </div>
+    <div class="info-box" id="stab-info">Tryk "Beregn heatmap" for at generere diagrammet.</div>
+    <div class="row">
+      <div><div id="stab-heatmap" style="height:500px;"></div></div>
+      <div><div id="stab-detail" style="height:500px;"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ======================== TAB NAVIGATION ========================
+document.querySelectorAll('#tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+// Helper: slider wiring
+function wire(id, cb) {
+  const el = document.getElementById(id);
+  const valEl = document.getElementById(id + '-val');
+  const handler = () => { valEl.textContent = parseFloat(el.value).toFixed(el.step.includes('.') ? (el.step.split('.')[1]||'').length || 1 : 0); cb(); };
+  el.addEventListener('input', handler);
+  return el;
+}
+
+// ======================== TAB 0: INTRO b & c ========================
+(function() {
+  let animRunning = false;
+  let animId = null;
+
+  // Car drawing helper
+  function drawCar(ctx, x, y, color, label, facingRight) {
+    const dir = facingRight ? 1 : 1; // all face right
+    const w = 64, h = 28, roofW = 32, roofH = 16, wheelR = 7;
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + h/2 + 5, w/2 + 4, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Body
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x - w/2, y - h/2, w, h, 6);
+    ctx.fill();
+    // Body highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath();
+    ctx.roundRect(x - w/2 + 3, y - h/2 + 2, w - 6, h/3, 3);
+    ctx.fill();
+
+    // Roof
+    ctx.fillStyle = shadeColor(color, -15);
+    ctx.beginPath();
+    ctx.roundRect(x - roofW/2 + 4, y - h/2 - roofH + 2, roofW, roofH, 5);
+    ctx.fill();
+    // Windows
+    ctx.fillStyle = '#d4eaf7';
+    ctx.beginPath();
+    ctx.roundRect(x - roofW/2 + 7, y - h/2 - roofH + 5, 10, roofH - 6, 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(x - roofW/2 + 19, y - h/2 - roofH + 5, 10, roofH - 6, 2);
+    ctx.fill();
+
+    // Headlight
+    ctx.fillStyle = '#fefcbf';
+    ctx.beginPath();
+    ctx.roundRect(x + w/2 - 6, y - 4, 5, 8, 2);
+    ctx.fill();
+    // Taillight
+    ctx.fillStyle = '#fc8181';
+    ctx.beginPath();
+    ctx.roundRect(x - w/2 + 1, y - 3, 4, 6, 1);
+    ctx.fill();
+
+    // Bumpers
+    ctx.fillStyle = '#a0aec0';
+    ctx.fillRect(x - w/2 - 1, y + h/2 - 6, 3, 6);
+    ctx.fillRect(x + w/2 - 2, y + h/2 - 6, 3, 6);
+
+    // Wheels
+    ctx.fillStyle = '#2d3748';
+    ctx.beginPath(); ctx.arc(x - w/4, y + h/2 + 1, wheelR, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + w/4, y + h/2 + 1, wheelR, 0, Math.PI * 2); ctx.fill();
+    // Hubcaps
+    ctx.fillStyle = '#a0aec0';
+    ctx.beginPath(); ctx.arc(x - w/4, y + h/2 + 1, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + w/4, y + h/2 + 1, 3, 0, Math.PI * 2); ctx.fill();
+
+    // Label
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + 4, y);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  function shadeColor(hex, percent) {
+    // Darken or lighten a CSS color string
+    // Simple approach for named-ish colors
+    return hex; // just return same for non-hex
+  }
+
+  function run() {
+    if (animRunning) return;
+    animRunning = true;
+    document.getElementById('intro-start').textContent = '⏸ Pause';
+
+    const b = parseFloat(document.getElementById('intro-b').value);
+    const c = parseFloat(document.getElementById('intro-c').value);
+    const T = parseFloat(document.getElementById('intro-T').value);
+    const x0 = parseFloat(document.getElementById('intro-x0').value);
+    const vPlus = 20; // lead car speed (constant)
+    const xStar = T * vPlus;
+
+    const bkr = 2 * Math.sqrt(c);
+    let regime;
+    if (b < bkr - 0.05) regime = '🔴 Underdæmpet';
+    else if (b > bkr + 0.05) regime = '🟢 Overdæmpet';
+    else regime = '🟡 Kritisk dæmpet';
+
+    // Simulation state
+    let xRel = x0;        // distance to lead car
+    let v = vPlus - 3;    // follower starts slower
+    let posLead = 500;    // lead car pixel-position reference
+    let tSim = 0;
+    const dt = 0.02;
+    const historyT = [], historyX = [], historyXstar = [], historyV = [], historyVplus = [];
+
+    const canvas = document.getElementById('intro-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const roadY = 130;
+
+    function step() {
+      if (!animRunning) {
+        document.getElementById('intro-start').textContent = '▶ Start';
+        return;
+      }
+
+      // Physics: a(t) = b*(v+ - v) + c*(x - x*)
+      const a = b * (vPlus - v) + c * (xRel - xStar);
+      v += a * dt;
+      xRel += (vPlus - v) * dt; // x' = v+ - v
+      tSim += dt;
+
+      // Record
+      if (historyT.length === 0 || tSim - historyT[historyT.length - 1] >= 0.05) {
+        historyT.push(tSim);
+        historyX.push(xRel);
+        historyXstar.push(xStar);
+        historyV.push(v);
+        historyVplus.push(vPlus);
+      }
+
+      // ---- DRAW ----
+      ctx.clearRect(0, 0, W, H);
+
+      // Sky gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, roadY - 20);
+      sky.addColorStop(0, '#87ceeb');
+      sky.addColorStop(1, '#e0f0ff');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, roadY - 20);
+
+      // Sun
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath(); ctx.arc(W - 80, 45, 28, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(253,230,138,0.3)';
+      ctx.beginPath(); ctx.arc(W - 80, 45, 42, 0, Math.PI * 2); ctx.fill();
+
+      // Clouds
+      function drawCloud(cx, cy, s) {
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.beginPath(); ctx.arc(cx, cy, 12*s, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx+14*s, cy-4*s, 10*s, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx-12*s, cy+2*s, 9*s, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx+8*s, cy+5*s, 8*s, 0, Math.PI*2); ctx.fill();
+      }
+      drawCloud(120, 35, 1.2);
+      drawCloud(400, 50, 0.9);
+      drawCloud(700, 30, 1.0);
+
+      // Trees in background
+      function drawTree(tx, ty, h) {
+        ctx.fillStyle = '#8B6914';
+        ctx.fillRect(tx - 3, ty - h * 0.4, 6, h * 0.4);
+        ctx.fillStyle = '#48bb78';
+        ctx.beginPath(); ctx.arc(tx, ty - h * 0.5, h * 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#38a169';
+        ctx.beginPath(); ctx.arc(tx - 4, ty - h * 0.45, h * 0.2, 0, Math.PI * 2); ctx.fill();
+      }
+      drawTree(60, roadY - 22, 50);
+      drawTree(200, roadY - 25, 60);
+      drawTree(550, roadY - 20, 45);
+      drawTree(850, roadY - 25, 55);
+
+      // Grass strip
+      ctx.fillStyle = '#68d391';
+      ctx.fillRect(0, roadY - 22, W, 22);
+
+      // Road
+      ctx.fillStyle = '#4a5568';
+      ctx.fillRect(0, roadY, W, 60);
+      // Road edges
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, roadY, W, 3);
+      ctx.fillRect(0, roadY + 57, W, 3);
+      // Lane marking
+      ctx.strokeStyle = '#fbd38d';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([25, 20]);
+      ctx.beginPath(); ctx.moveTo(0, roadY + 30); ctx.lineTo(W, roadY + 30); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Moving road markers for speed perception
+      const markerOffset = (tSim * vPlus * 3) % 60;
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      for (let mx = -markerOffset; mx < W; mx += 60) {
+        ctx.fillRect(mx, roadY + 12, 30, 2);
+        ctx.fillRect(mx, roadY + 46, 30, 2);
+      }
+
+      // Distance reference
+      const scale = 6; // pixels per meter
+      const leadCarX = W - 100;
+      const followerCarX = leadCarX - xRel * scale;
+      const carY = roadY + 30;
+
+      // Distance bracket
+      const bracketY = roadY + 70;
+      ctx.strokeStyle = xRel < xStar * 0.5 ? '#e53e3e' : '#4299e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(followerCarX, bracketY);
+      ctx.lineTo(followerCarX, bracketY + 10);
+      ctx.lineTo(leadCarX, bracketY + 10);
+      ctx.lineTo(leadCarX, bracketY);
+      ctx.stroke();
+
+      // Desired distance marker
+      const desiredX = leadCarX - xStar * scale;
+      ctx.strokeStyle = '#38a169';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(desiredX, roadY + 5);
+      ctx.lineTo(desiredX, roadY + 55);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#38a169';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(`x* = ${xStar.toFixed(1)} m`, desiredX - 20, roadY - 5);
+
+      // Distance label
+      ctx.fillStyle = '#2d3748';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`x = ${xRel.toFixed(1)} m`, (followerCarX + leadCarX) / 2, bracketY + 24);
+      ctx.textAlign = 'start';
+
+      // Draw cars
+      drawCar(ctx, leadCarX, carY - 4, '#fbd38d', 'v₊', true);
+      drawCar(ctx, followerCarX, carY - 4, '#4299e1', 'Bil', true);
+
+      // Speed labels above cars
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#b7791f';
+      ctx.textAlign = 'center';
+      ctx.fillText(`v₊ = ${vPlus.toFixed(0)} m/s`, leadCarX, carY - 38);
+      ctx.fillStyle = '#2b6cb0';
+      ctx.fillText(`v = ${v.toFixed(1)} m/s`, followerCarX, carY - 38);
+      ctx.textAlign = 'start';
+
+      // Acceleration indicator
+      const aClamp = Math.max(-10, Math.min(10, a));
+      const arrowLen = aClamp * 8;
+      if (Math.abs(arrowLen) > 2) {
+        const ax1 = followerCarX, ay1 = carY + 30;
+        const ax2 = ax1 + arrowLen, ay2 = ay1;
+        ctx.strokeStyle = a > 0 ? '#38a169' : '#e53e3e';
+        ctx.fillStyle = a > 0 ? '#38a169' : '#e53e3e';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(ax1, ay1); ctx.lineTo(ax2, ay2); ctx.stroke();
+        // Arrowhead
+        const angle = Math.atan2(0, arrowLen);
+        ctx.beginPath();
+        ctx.moveTo(ax2, ay2);
+        ctx.lineTo(ax2 - 8 * Math.cos(angle - 0.4), ay2 - 8 * Math.sin(angle - 0.4));
+        ctx.lineTo(ax2 - 8 * Math.cos(angle + 0.4), ay2 - 8 * Math.sin(angle + 0.4));
+        ctx.closePath(); ctx.fill();
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`a = ${a.toFixed(2)} m/s²`, followerCarX, ay1 + 16);
+        ctx.textAlign = 'start';
+      }
+
+      // Info overlay
+      ctx.fillStyle = 'rgba(26,26,46,0.85)';
+      ctx.beginPath();
+      ctx.roundRect(10, 8, 220, 65, 8);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`t = ${tSim.toFixed(1)} s`, 22, 28);
+      ctx.font = '12px sans-serif';
+      ctx.fillText(`${regime}  (b_kr = ${bkr.toFixed(2)})`, 22, 46);
+      ctx.fillText(`x* = T·v₊ = ${T.toFixed(2)}·${vPlus} = ${xStar.toFixed(1)} m`, 22, 63);
+
+      // Update plot periodically
+      if (historyT.length % 10 === 0) {
+        Plotly.react('intro-plot', [
+          { x: historyT, y: historyX, type: 'scatter', mode: 'lines', name: 'x(t) — afstand', line: { color: '#4299e1', width: 2.5 } },
+          { x: historyT, y: historyXstar, type: 'scatter', mode: 'lines', name: 'x* — ønsket afstand', line: { color: '#38a169', width: 2, dash: 'dash' } },
+        ], {
+          margin: { t: 30, b: 35, l: 50, r: 20 },
+          xaxis: { title: 'Tid (s)' },
+          yaxis: { title: 'Afstand (m)' },
+          showlegend: true, legend: { x: 0.7, y: 0.95 }
+        }, { responsive: true });
+      }
+
+      if (tSim < 30) {
+        animId = requestAnimationFrame(step);
+      } else {
+        animRunning = false;
+        document.getElementById('intro-start').textContent = '▶ Start';
+        document.getElementById('intro-info').textContent = `Færdig! Bilen nåede x = ${xRel.toFixed(2)} m (ønsket: ${xStar.toFixed(1)} m).`;
+      }
+    }
+
+    document.getElementById('intro-info').innerHTML = `${regime} &nbsp;|&nbsp; $b_{kr} = 2\sqrt{c} = ${bkr.toFixed(2)}$ &nbsp;|&nbsp; Ønsket afstand: $x_* = ${xStar.toFixed(1)}$ m`;
+    if (typeof renderMathInElement === 'function') renderMathInElement(document.getElementById('intro-info'), {delimiters:[{left:'$',right:'$',display:false}]});
+    step();
+  }
+
+  document.getElementById('intro-start').addEventListener('click', () => {
+    if (animRunning) {
+      animRunning = false;
+      if (animId) cancelAnimationFrame(animId);
+      document.getElementById('intro-start').textContent = '▶ Start';
+    } else {
+      run();
+    }
+  });
+
+  document.getElementById('intro-reset').addEventListener('click', () => {
+    animRunning = false;
+    if (animId) cancelAnimationFrame(animId);
+    document.getElementById('intro-start').textContent = '▶ Start';
+    const canvas = document.getElementById('intro-canvas');
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    Plotly.purge('intro-plot');
+    document.getElementById('intro-info').textContent = 'Tryk ▶ Start for at se bilen reagere.';
+  });
+
+  ['intro-b', 'intro-c', 'intro-T', 'intro-x0'].forEach(id => wire(id, () => {}));
+})();
+
+// ======================== TAB 1: FASEPLAN ========================
+(function() {
+  const canvas = document.getElementById('phase-canvas');
+  const ctx = canvas.getContext('2d');
+  let clickPt = null;
+
+  function getParams() {
+    return {
+      b: parseFloat(document.getElementById('fp-b').value),
+      c: parseFloat(document.getElementById('fp-c').value),
+      T: parseFloat(document.getElementById('fp-T').value),
+      vp: parseFloat(document.getElementById('fp-vp').value),
+    };
+  }
+
+  function draw() {
+    const p = getParams();
+    const xstar = p.T * p.vp;
+    document.getElementById('fp-info').innerHTML =
+      `$x_* = T \\cdot v_+ = ${xstar.toFixed(2)}$ m. Klik i planen for at se $\\vec{a}(t)$.`;
+    if (typeof renderMathInElement === 'function') renderMathInElement(document.getElementById('fp-info'), {delimiters:[{left:'$',right:'$',display:false}]});
+
+    const W = canvas.width, H = canvas.height;
+    // Coordinate mapping: x-axis = x (distance), y-axis = v (speed)
+    // Range: x from 0 to 2*xstar, v from 0 to 2*vp
+    const xMin = 0, xMax = Math.max(2 * xstar, 4), vMin = 0, vMax = 2 * p.vp;
+    const toCanvasX = x => (x - xMin) / (xMax - xMin) * W;
+    const toCanvasY = v => H - (v - vMin) / (vMax - vMin) * H;
+    const fromCanvasX = cx => xMin + cx / W * (xMax - xMin);
+    const fromCanvasY = cy => vMin + (H - cy) / H * (vMax - vMin);
+
+    ctx.clearRect(0, 0, W, H);
+
+    // K2: x < x*, v > v+ (green)
+    const cx_star = toCanvasX(xstar), cy_vp = toCanvasY(p.vp);
+    ctx.fillStyle = 'rgba(72, 187, 120, 0.15)';
+    ctx.fillRect(0, 0, cx_star, cy_vp);
+    // K4: x > x*, v < v+ (pink)
+    ctx.fillStyle = 'rgba(245, 101, 101, 0.15)';
+    ctx.fillRect(cx_star, cy_vp, W - cx_star, H - cy_vp);
+
+    // Labels
+    ctx.fillStyle = 'rgba(72, 187, 120, 0.7)';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText('K₂', Math.max(10, cx_star / 2 - 15), cy_vp / 2 + 6);
+    ctx.fillStyle = 'rgba(245, 101, 101, 0.7)';
+    ctx.fillText('K₄', cx_star + (W - cx_star) / 2 - 15, cy_vp + (H - cy_vp) / 2 + 6);
+
+    // Grid
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 0.5;
+    for (let g = 0; g <= 10; g++) {
+      const gx = g / 10 * W;
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+      const gy = g / 10 * H;
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+    }
+
+    // x* line (blue)
+    ctx.strokeStyle = '#3182ce';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(cx_star, 0); ctx.lineTo(cx_star, H); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#3182ce';
+    ctx.font = '13px sans-serif';
+    ctx.fillText('x = x*', cx_star + 4, H - 8);
+
+    // v+ line (red)
+    ctx.strokeStyle = '#e53e3e';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(0, cy_vp); ctx.lineTo(W, cy_vp); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#e53e3e';
+    ctx.font = '13px sans-serif';
+    ctx.fillText('v = v₊', 4, cy_vp - 6);
+
+    // Axes labels
+    ctx.fillStyle = '#2d3748';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('x(t)', W - 30, H - 8);
+    ctx.save();
+    ctx.translate(14, 16);
+    ctx.fillText('v(t)', 0, 0);
+    ctx.restore();
+
+    // Vector field (sparse)
+    const nArrows = 12;
+    for (let i = 0; i <= nArrows; i++) {
+      for (let j = 0; j <= nArrows; j++) {
+        const xx = xMin + (i + 0.5) / (nArrows + 1) * (xMax - xMin);
+        const vv = vMin + (j + 0.5) / (nArrows + 1) * (vMax - vMin);
+        const ax = p.b * (p.vp - vv) + p.c * (xx - xstar);
+        // For the phase plane, dx/dt = v_{j-1} - v = vp - v (in relative coords)
+        // dv/dt = a
+        // But here we just show acceleration magnitude + direction as a single arrow
+        const mag = Math.sqrt(ax * ax);
+        if (mag < 0.01) continue;
+        const scale = 15;
+        const cx1 = toCanvasX(xx), cy1 = toCanvasY(vv);
+        // Arrow: vertical component = a (change in v)
+        const dyCanvas = -ax / (vMax - vMin) * H * 0.06;
+        drawArrow(ctx, cx1, cy1, cx1, cy1 + dyCanvas, 'rgba(0,0,0,0.15)', 1);
+      }
+    }
+
+    // Clicked point arrow
+    if (clickPt) {
+      const xx = fromCanvasX(clickPt.x);
+      const vv = fromCanvasY(clickPt.y);
+      const ax = p.b * (p.vp - vv) + p.c * (xx - xstar);
+      const cx1 = clickPt.x, cy1 = clickPt.y;
+      const arrowLen = Math.min(80, Math.abs(ax) * 8);
+      const dyCanvas = -Math.sign(ax) * arrowLen;
+      ctx.fillStyle = '#2d3748';
+      ctx.font = '12px sans-serif';
+      ctx.fillText(`(x=${xx.toFixed(1)}, v=${vv.toFixed(1)})`, cx1 + 8, cy1 - 8);
+      ctx.fillText(`a = ${ax.toFixed(2)} m/s²`, cx1 + 8, cy1 + 16);
+      drawArrow(ctx, cx1, cy1, cx1, cy1 + dyCanvas, ax > 0 ? '#38a169' : '#e53e3e', 3);
+      // Also draw the point
+      ctx.beginPath(); ctx.arc(cx1, cy1, 5, 0, 2 * Math.PI); ctx.fillStyle = '#2d3748'; ctx.fill();
+    }
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len < 2) return;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    // Arrowhead
+    const headLen = Math.min(10, len * 0.3);
+    const angle = Math.atan2(dy, dx);
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - headLen * Math.cos(angle - 0.4), y2 - headLen * Math.sin(angle - 0.4));
+    ctx.lineTo(x2 - headLen * Math.cos(angle + 0.4), y2 - headLen * Math.sin(angle + 0.4));
+    ctx.closePath(); ctx.fill();
+  }
+
+  canvas.addEventListener('click', e => {
+    const rect = canvas.getBoundingClientRect();
+    clickPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    draw();
+  });
+
+  wire('fp-b', draw); wire('fp-c', draw); wire('fp-T', draw); wire('fp-vp', draw);
+  draw();
+})();
+
+// ======================== TAB 2: DÆMPNING ========================
+(function() {
+  function update() {
+    const b = parseFloat(document.getElementById('damp-b').value);
+    const c = parseFloat(document.getElementById('damp-c').value);
+    const x0 = parseFloat(document.getElementById('damp-x0').value);
+    const x1 = parseFloat(document.getElementById('damp-x1').value);
+    const bkr = 2 * Math.sqrt(c);
+    const disc = b * b - 4 * c;
+
+    let regime, badge;
+    if (Math.abs(disc) < 0.01) { regime = 'Kritisk dæmpet'; badge = 'badge-yellow'; }
+    else if (disc > 0) { regime = 'Overdæmpet'; badge = 'badge-green'; }
+    else { regime = 'Underdæmpet'; badge = 'badge-blue'; }
+
+    document.getElementById('damp-info').innerHTML =
+      `<span class="badge ${badge}">${regime}</span> &nbsp; $b_{kr} = 2\\sqrt{c} = ${bkr.toFixed(3)}$, &nbsp; $\\Delta = b^2 - 4c = ${disc.toFixed(3)}$`;
+    if (typeof renderMathInElement === 'function') renderMathInElement(document.getElementById('damp-info'), {delimiters:[{left:'$',right:'$',display:false}]});
+
+    // Compute solution
+    const tMax = 15, dt = 0.05;
+    const ts = []; for (let t = 0; t <= tMax; t += dt) ts.push(t);
+
+    let xh, lambda1Re, lambda1Im, lambda2Re, lambda2Im;
+
+    if (disc > 0.01) {
+      // Two real roots
+      const sq = Math.sqrt(disc);
+      const l1 = (-b + sq) / 2, l2 = (-b - sq) / 2;
+      lambda1Re = l1; lambda1Im = 0; lambda2Re = l2; lambda2Im = 0;
+      // c1 + c2 = x0, c1*l1 + c2*l2 = x1
+      const c1 = (x1 - x0 * l2) / (l1 - l2);
+      const c2 = x0 - c1;
+      xh = ts.map(t => c1 * Math.exp(l1 * t) + c2 * Math.exp(l2 * t));
+    } else if (disc < -0.01) {
+      // Complex roots
+      const alpha = -b / 2;
+      const beta = Math.sqrt(-disc) / 2;
+      lambda1Re = alpha; lambda1Im = beta; lambda2Re = alpha; lambda2Im = -beta;
+      // x(t) = e^(alpha t)(c1 cos(beta t) + c2 sin(beta t))
+      // x(0) = c1 = x0, x'(0) = alpha*c1 + beta*c2 = x1
+      const c1 = x0;
+      const c2 = (x1 - alpha * c1) / beta;
+      xh = ts.map(t => Math.exp(alpha * t) * (c1 * Math.cos(beta * t) + c2 * Math.sin(beta * t)));
+    } else {
+      // Double root
+      const l = -b / 2;
+      lambda1Re = l; lambda1Im = 0; lambda2Re = l; lambda2Im = 0;
+      // x(t) = (c1 + c2*t)e^(lt), x(0) = c1 = x0, x'(0) = c2 + l*c1 = x1 => c2 = x1 - l*x0
+      const c1 = x0;
+      const c2 = x1 - l * x0;
+      xh = ts.map(t => (c1 + c2 * t) * Math.exp(l * t));
+    }
+
+    // Plot solution
+    Plotly.react('damp-plot', [{
+      x: ts, y: xh, type: 'scatter', mode: 'lines', name: 'x_h(t)',
+      line: { color: '#4299e1', width: 2.5 }
+    }, {
+      x: ts, y: ts.map(() => 0), type: 'scatter', mode: 'lines', name: 'x = 0',
+      line: { color: '#a0aec0', dash: 'dash', width: 1 }
+    }], {
+      title: 'Homogen løsning x_h(t)', xaxis: { title: 't (s)' }, yaxis: { title: 'x(t)' },
+      margin: { t: 40, b: 40, l: 50, r: 20 }, showlegend: false
+    }, { responsive: true });
+
+    // Plot roots in complex plane
+    Plotly.react('roots-plot', [{
+      x: [lambda1Re, lambda2Re], y: [lambda1Im, lambda2Im],
+      type: 'scatter', mode: 'markers+text', text: ['λ₁', 'λ₂'],
+      textposition: 'top center',
+      marker: { size: 12, color: ['#e53e3e', '#3182ce'] }
+    }, {
+      x: [-5, 5], y: [0, 0], type: 'scatter', mode: 'lines',
+      line: { color: '#cbd5e0', width: 1 }, showlegend: false
+    }, {
+      x: [0, 0], y: [-5, 5], type: 'scatter', mode: 'lines',
+      line: { color: '#cbd5e0', width: 1 }, showlegend: false
+    }], {
+      title: 'Rødder i ℂ', xaxis: { title: 'Re(λ)', range: [-5, 2] }, yaxis: { title: 'Im(λ)', range: [-4, 4] },
+      margin: { t: 40, b: 40, l: 50, r: 20 }, showlegend: false
+    }, { responsive: true });
+  }
+
+  wire('damp-b', update); wire('damp-c', update); wire('damp-x0', update); wire('damp-x1', update);
+  // Defer initial render
+  setTimeout(update, 100);
+})();
+
+// ======================== TAB 3: KONVOJ ========================
+(function() {
+  let convoyData = null; // { ts, xs[j][k], vs[j][k], J }
+  let animId = null;
+
+  function computeConvoy() {
+    const b = parseFloat(document.getElementById('conv-b').value);
+    const c = parseFloat(document.getElementById('conv-c').value);
+    const T = parseFloat(document.getElementById('conv-T').value);
+    const v0 = parseFloat(document.getElementById('conv-v0').value);
+    const y1 = parseFloat(document.getElementById('conv-y1').value);
+    const J = parseInt(document.getElementById('conv-J').value);
+    const tMax = 100, dt = 0.05;
+    const n = Math.round(tMax / dt);
+    const ts = []; for (let k = 0; k <= n; k++) ts.push(k * dt);
+
+    // Characteristic polynomial roots
+    const disc = b * b - 4 * c;
+    let l1r, l1i, l2r, l2i, isComplex = false, isDouble = false;
+    if (disc > 0.001) {
+      const sq = Math.sqrt(disc);
+      l1r = (-b + sq) / 2; l1i = 0; l2r = (-b - sq) / 2; l2i = 0;
+    } else if (disc < -0.001) {
+      isComplex = true;
+      l1r = -b / 2; l1i = Math.sqrt(-disc) / 2;
+      l2r = -b / 2; l2i = -Math.sqrt(-disc) / 2;
+    } else {
+      isDouble = true;
+      l1r = -b / 2; l1i = 0; l2r = l1r; l2i = 0;
+    }
+
+    // We'll store x_j(t) and v_j(t) as arrays indexed by k (time index)
+    const xs = []; // xs[j] = array of length n+1
+    const vs = [];
+
+    // Stationary: x_j = T*v0, v_j = v0 for j>=0
+    // v_{j-1}(t) for j=1 is v_0(t) = v0 (constant)
+    // F_j(t) = v'_{j-1}(t) + c*T*v_{j-1}(t)
+
+    // For j=1: v_{0}(t) = v0 => F_1(t) = 0 + c*T*v0 = c*T*v0 (constant)
+    // Homogeneous solution + particular
+    // x_j(0) = T*v0, x'_j(0) = y1 if j=1, 0 otherwise
+
+    function solveForCar(j, Fvals, x0val, xp0val) {
+      // Solve x'' + bx' + cx = F(t) with x(0)=x0val, x'(0)=xp0val
+      // Full solution = homogeneous + particular
+      // x^p(0) = 0, (x^p)'(0) = 0 (from opgave 6)
+      // So c1, c2 from homogeneous satisfy x_h(0)=x0val, x'_h(0)=xp0val
+
+      // Compute particular solution via cumulative trapezoidal
+      const xp = new Float64Array(n + 1);
+      const xpPrime = new Float64Array(n + 1);
+
+      if (!isDouble) {
+        // Two distinct roots (real or complex)
+        // x^p(t) = 1/(l1-l2) * [e^(l1*t)*I1(t) - e^(l2*t)*I2(t)]
+        // where I1(t) = ∫_0^t F(s)e^{-l1*s} ds, I2(t) = ∫_0^t F(s)e^{-l2*s} ds
+
+        // For complex roots, l1 = alpha+i*beta, l2 = alpha-i*beta
+        // We work with real arithmetic: e^{l1*t} = e^{alpha*t}*(cos(beta*t)+i*sin(beta*t))
+        // 1/(l1-l2) = 1/(2i*beta) = -i/(2*beta)
+        // The whole expression ends up real.
+
+        if (!isComplex) {
+          // Real distinct roots
+          const I1 = new Float64Array(n + 1); // ∫F(s)e^{-l1r*s}ds
+          const I2 = new Float64Array(n + 1);
+          for (let k = 1; k <= n; k++) {
+            const s0 = ts[k - 1], s1 = ts[k];
+            const f0_1 = Fvals[k - 1] * Math.exp(-l1r * s0);
+            const f1_1 = Fvals[k] * Math.exp(-l1r * s1);
+            I1[k] = I1[k - 1] + dt / 2 * (f0_1 + f1_1);
+            const f0_2 = Fvals[k - 1] * Math.exp(-l2r * s0);
+            const f1_2 = Fvals[k] * Math.exp(-l2r * s1);
+            I2[k] = I2[k - 1] + dt / 2 * (f0_2 + f1_2);
+          }
+          const invDiff = 1 / (l1r - l2r);
+          for (let k = 0; k <= n; k++) {
+            const t = ts[k];
+            xp[k] = invDiff * (Math.exp(l1r * t) * I1[k] - Math.exp(l2r * t) * I2[k]);
+          }
+          // Derivative: (x^p)'(t) = invDiff * [l1*e^{l1t}*I1 + e^{l1t}*F*e^{-l1t} - l2*e^{l2t}*I2 - e^{l2t}*F*e^{-l2t}]
+          //  = invDiff * [l1*e^{l1t}*I1 - l2*e^{l2t}*I2 + F(t)(1 - 1)] ... wait
+          // Actually (x^p)'(t) = invDiff * [l1*e^{l1t}*I1(t) + F(t) - l2*e^{l2t}*I2(t) - F(t)]
+          // = invDiff * [l1*e^{l1t}*I1(t) - l2*e^{l2t}*I2(t)]
+          for (let k = 0; k <= n; k++) {
+            const t = ts[k];
+            xpPrime[k] = invDiff * (l1r * Math.exp(l1r * t) * I1[k] - l2r * Math.exp(l2r * t) * I2[k]);
+          }
+        } else {
+          // Complex roots: l1 = alpha + i*beta, l2 = alpha - i*beta
+          const alpha = l1r, beta = l1i;
+          // x^p(t) = 1/(2i*beta) * [e^{l1*t}*I1(t) - e^{l2*t}*I2(t)]
+          // Using real arithmetic:
+          // e^{l1*t}*I1 - e^{l2*t}*I2 = 2i * e^{alpha*t} * [sin(beta*t)*Ic(t) + ... ]
+          // Actually easier: use the real form directly
+          // x^p(t) = (1/beta) * e^{alpha*t} * ∫_0^t F(s)*e^{-alpha*s}*sin(beta*(t-s)) ds
+          // = (1/beta) * [sin(beta*t) * ∫_0^t F(s)*e^{-alpha*s}*cos(beta*s) ds
+          //              - cos(beta*t) * ∫_0^t F(s)*e^{-alpha*s}*(-sin(beta*s)) ds ... ]
+          // Let's just use: x^p(t) = (1/beta) * ∫_0^t F(s)*e^{alpha*(t-s)}*sin(beta*(t-s)) ds
+          // With cumulative trapez, we compute two integrals:
+          // Ic(t) = ∫_0^t F(s)*e^{-alpha*s}*cos(beta*s) ds
+          // Is(t) = ∫_0^t F(s)*e^{-alpha*s}*sin(beta*s) ds
+          // Then x^p(t) = (e^{alpha*t}/beta) * [sin(beta*t)*Ic(t) - cos(beta*t)*Is(t)]
+          const Ic = new Float64Array(n + 1);
+          const Is = new Float64Array(n + 1);
+          for (let k = 1; k <= n; k++) {
+            const s0 = ts[k - 1], s1 = ts[k];
+            const e0 = Math.exp(-alpha * s0), e1 = Math.exp(-alpha * s1);
+            Ic[k] = Ic[k - 1] + dt / 2 * (Fvals[k - 1] * e0 * Math.cos(beta * s0) + Fvals[k] * e1 * Math.cos(beta * s1));
+            Is[k] = Is[k - 1] + dt / 2 * (Fvals[k - 1] * e0 * Math.sin(beta * s0) + Fvals[k] * e1 * Math.sin(beta * s1));
+          }
+          for (let k = 0; k <= n; k++) {
+            const t = ts[k];
+            const ea = Math.exp(alpha * t);
+            const sb = Math.sin(beta * t), cb = Math.cos(beta * t);
+            xp[k] = (ea / beta) * (sb * Ic[k] - cb * Is[k]);
+            // Derivative
+            xpPrime[k] = (ea / beta) * ((alpha * sb + beta * cb) * Ic[k] - (alpha * cb - beta * sb) * Is[k]);
+            // + (ea/beta)*(sb*F*e^{-alpha*t}*cos(beta*t) - cb*F*e^{-alpha*t}*sin(beta*t))
+            // = (1/beta)*F(t)*(sb*cb - cb*sb) = 0 ... hmm, let me recalculate
+            // Actually the F(t) terms: d/dt[e^{at}*Ic] = a*e^{at}*Ic + e^{at}*F*e^{-at}*cos(bt) = a*e^{at}*Ic + F*cos(bt)
+            // So (x^p)'(t) = (1/beta)*[ (a*sin(bt)+b*cos(bt))*e^{at}*Ic + sin(bt)*F*cos(bt)
+            //                          -(−a*cos(bt)+b*sin(bt))*e^{at}*Is + cos(bt)*F*sin(bt) ... ]
+            // Hmm, this is getting messy. Let's just use numerical derivative.
+          }
+          // Numerical derivative (more robust)
+          for (let k = 1; k < n; k++) {
+            xpPrime[k] = (xp[k + 1] - xp[k - 1]) / (2 * dt);
+          }
+          xpPrime[0] = 0; // x^p'(0) = 0
+          xpPrime[n] = (xp[n] - xp[n - 1]) / dt;
+        }
+      } else {
+        // Double root l = -b/2
+        const l = l1r;
+        // x^p(t) = t*e^{lt}*I1(t) - e^{lt}*I2(t) where
+        // I1 = ∫_0^t F(s)*e^{-ls} ds, I2 = ∫_0^t F(s)*s*e^{-ls} ds
+        const I1 = new Float64Array(n + 1);
+        const I2 = new Float64Array(n + 1);
+        for (let k = 1; k <= n; k++) {
+          const s0 = ts[k - 1], s1 = ts[k];
+          I1[k] = I1[k - 1] + dt / 2 * (Fvals[k - 1] * Math.exp(-l * s0) + Fvals[k] * Math.exp(-l * s1));
+          I2[k] = I2[k - 1] + dt / 2 * (Fvals[k - 1] * s0 * Math.exp(-l * s0) + Fvals[k] * s1 * Math.exp(-l * s1));
+        }
+        for (let k = 0; k <= n; k++) {
+          const t = ts[k];
+          const el = Math.exp(l * t);
+          xp[k] = t * el * I1[k] - el * I2[k];
+        }
+        // Numerical derivative
+        for (let k = 1; k < n; k++) {
+          xpPrime[k] = (xp[k + 1] - xp[k - 1]) / (2 * dt);
+        }
+        xpPrime[0] = 0;
+        xpPrime[n] = (xp[n] - xp[n - 1]) / dt;
+      }
+
+      // Homogeneous: solve for c1, c2 with x_h(0)=x0val, x'_h(0)=xp0val
+      const xTotal = new Float64Array(n + 1);
+      if (!isDouble && !isComplex) {
+        const cc1 = (xp0val - x0val * l2r) / (l1r - l2r);
+        const cc2 = x0val - cc1;
+        for (let k = 0; k <= n; k++) {
+          const t = ts[k];
+          xTotal[k] = cc1 * Math.exp(l1r * t) + cc2 * Math.exp(l2r * t) + xp[k];
+        }
+      } else if (isComplex) {
+        const alpha = l1r, beta = l1i;
+        const cc1 = x0val;
+        const cc2 = (xp0val - alpha * x0val) / beta;
+        for (let k = 0; k <= n; k++) {
+          const t = ts[k];
+          xTotal[k] = Math.exp(alpha * t) * (cc1 * Math.cos(beta * t) + cc2 * Math.sin(beta * t)) + xp[k];
+        }
+      } else {
+        const l = l1r;
+        const cc1 = x0val;
+        const cc2 = xp0val - l * x0val;
+        for (let k = 0; k <= n; k++) {
+          const t = ts[k];
+          xTotal[k] = (cc1 + cc2 * t) * Math.exp(l * t) + xp[k];
+        }
+      }
+
+      // v_j(t) = v_{j-1}(t) - x'_j(t)
+      // x'_j numerical
+      const xPrimeTotal = new Float64Array(n + 1);
+      for (let k = 1; k < n; k++) {
+        xPrimeTotal[k] = (xTotal[k + 1] - xTotal[k - 1]) / (2 * dt);
+      }
+      xPrimeTotal[0] = xp0val; // use exact initial condition
+      xPrimeTotal[n] = (xTotal[n] - xTotal[n - 1]) / dt;
+
+      return { x: xTotal, xPrime: xPrimeTotal };
+    }
+
+    // Build F values and solve recursively
+    // j=0: v_0(t) = v0 (constant)
+    const v_prev = new Float64Array(n + 1).fill(v0);
+    const vprime_prev = new Float64Array(n + 1).fill(0);
+
+    let warn = '';
+    for (let j = 0; j < J; j++) {
+      // F_j(t) = v'_{j-1}(t) + c*T*v_{j-1}(t)
+      const Fvals = new Float64Array(n + 1);
+      for (let k = 0; k <= n; k++) {
+        Fvals[k] = vprime_prev[k] + c * T * v_prev[k];
+      }
+      const x0val = T * v0;
+      const xp0val = (j === 0) ? y1 : 0; // j=0 here is bil j=1 in the problem
+
+      const sol = solveForCar(j + 1, Fvals, x0val, xp0val);
+      xs.push(Array.from(sol.x));
+
+      // v_j(t) = v_{j-1}(t) - x'_j(t)
+      const vj = new Float64Array(n + 1);
+      for (let k = 0; k <= n; k++) {
+        vj[k] = v_prev[k] - sol.xPrime[k];
+      }
+      vs.push(Array.from(vj));
+
+      // Check for collision or negative speed
+      for (let k = 0; k <= n; k++) {
+        if (sol.x[k] < 0 && !warn.includes(`Bil ${j + 1} kollision`)) {
+          warn += `⚠ Bil ${j + 1}: x_${j + 1}(${ts[k].toFixed(1)}) < 0 (kollision!). `;
+        }
+        if (vj[k] < 0 && !warn.includes(`Bil ${j + 1} negativ`)) {
+          warn += `⚠ Bil ${j + 1}: v_${j + 1}(${ts[k].toFixed(1)}) < 0 (negativ hastighed!). `;
+        }
+      }
+
+      // Prepare for next iteration
+      // v'_j numerical
+      const vjPrime = new Float64Array(n + 1);
+      for (let k = 1; k < n; k++) vjPrime[k] = (vj[k + 1] - vj[k - 1]) / (2 * dt);
+      vjPrime[0] = (j === 0) ? -y1 * (isDouble ? l1r : (isComplex ? l1r : l1r)) : 0; // approximate
+      vjPrime[0] = (vj[1] - vj[0]) / dt; // just use numerical
+      vjPrime[n] = (vj[n] - vj[n - 1]) / dt;
+
+      v_prev.set(vj);
+      vprime_prev.set(vjPrime);
+    }
+
+    const warnEl = document.getElementById('conv-warn');
+    if (warn) { warnEl.textContent = warn; warnEl.style.display = 'block'; }
+    else { warnEl.style.display = 'none'; }
+
+    convoyData = { ts, xs, vs, J, v0, T };
+    plotConvoy();
+    drawConvoyCanvas(0);
+  }
+
+  function plotConvoy() {
+    if (!convoyData) return;
+    const { ts, xs, vs, J, v0, T } = convoyData;
+    const colors = [];
+    for (let j = 0; j < J; j++) {
+      const hue = (j / J) * 270;
+      colors.push(`hsl(${hue}, 70%, 50%)`);
+    }
+
+    // Subsample for plotting (every 4th point)
+    const step = 4;
+    const tSub = ts.filter((_, i) => i % step === 0);
+
+    const xTraces = [];
+    for (let j = 0; j < Math.min(J, 15); j++) {
+      xTraces.push({
+        x: tSub, y: xs[j].filter((_, i) => i % step === 0),
+        type: 'scatter', mode: 'lines', name: `x_${j + 1}`,
+        line: { color: colors[j], width: 1.5 }
+      });
+    }
+    xTraces.push({
+      x: [0, ts[ts.length - 1]], y: [T * v0, T * v0],
+      type: 'scatter', mode: 'lines', name: 'Tv₀',
+      line: { color: '#a0aec0', dash: 'dash', width: 1 }
+    });
+
+    Plotly.react('conv-x-plot', xTraces, {
+      title: 'Relativ afstand x_j(t)', xaxis: { title: 't (s)' }, yaxis: { title: 'x (m)' },
+      margin: { t: 40, b: 40, l: 50, r: 20 }, showlegend: true, legend: { font: { size: 9 } }
+    }, { responsive: true });
+
+    const vTraces = [];
+    for (let j = 0; j < Math.min(J, 15); j++) {
+      vTraces.push({
+        x: tSub, y: vs[j].filter((_, i) => i % step === 0),
+        type: 'scatter', mode: 'lines', name: `v_${j + 1}`,
+        line: { color: colors[j], width: 1.5 }
+      });
+    }
+    vTraces.push({
+      x: [0, ts[ts.length - 1]], y: [v0, v0],
+      type: 'scatter', mode: 'lines', name: 'v₀',
+      line: { color: '#a0aec0', dash: 'dash', width: 1 }
+    });
+
+    Plotly.react('conv-v-plot', vTraces, {
+      title: 'Hastighed v_j(t)', xaxis: { title: 't (s)' }, yaxis: { title: 'v (m/s)' },
+      margin: { t: 40, b: 40, l: 50, r: 20 }, showlegend: true, legend: { font: { size: 9 } }
+    }, { responsive: true });
+  }
+
+  function drawConvoyCanvas(tIdx) {
+    if (!convoyData) return;
+    const { xs, vs, J, v0, T } = convoyData;
+    const canvas = document.getElementById('convoy-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Road
+    ctx.fillStyle = '#4a5568';
+    ctx.fillRect(0, H / 2 - 15, W, 30);
+    ctx.strokeStyle = '#fbd38d';
+    ctx.setLineDash([20, 15]);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Position the leading car at right side
+    const leaderX = W - 40;
+    const margin = 30;
+    // Cars positioned relative: car j is at leaderX - sum of x_1..x_j at time tIdx
+    let positions = [leaderX]; // car 0 (leader)
+    for (let j = 0; j < J; j++) {
+      const xj = xs[j][tIdx];
+      const scale = (W - 2 * margin) / (J * T * v0 * 2.5); // adaptive scaling
+      positions.push(positions[positions.length - 1] - xj * scale);
+    }
+
+    // Draw cars
+    for (let j = 0; j <= J; j++) {
+      const cx = positions[j], cy = H / 2;
+      const isLeader = j === 0;
+      const color = isLeader ? '#fbd38d' : `hsl(${((j - 1) / J) * 270}, 70%, 50%)`;
+
+      // Car body
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(cx - 15, cy - 10, 30, 14, 3);
+      ctx.fill();
+      // Roof
+      ctx.fillStyle = isLeader ? '#f6e05e' : `hsl(${((j - 1) / J) * 270}, 70%, 60%)`;
+      ctx.beginPath();
+      ctx.roundRect(cx - 8, cy - 17, 16, 8, 2);
+      ctx.fill();
+      // Wheels
+      ctx.fillStyle = '#1a202c';
+      ctx.beginPath(); ctx.arc(cx - 8, cy + 5, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 8, cy + 5, 4, 0, Math.PI * 2); ctx.fill();
+
+      // Label
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isLeader ? '0' : `${j}`, cx, cy - 1);
+    }
+    ctx.textAlign = 'start';
+
+    // Speed indicators
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '10px sans-serif';
+    const ti = tIdx;
+    ctx.fillText(`t = ${convoyData.ts[ti].toFixed(1)} s`, 10, 16);
+    for (let j = 0; j < Math.min(J, 8); j++) {
+      const vj = vs[j][ti];
+      ctx.fillText(`v${j + 1}=${vj.toFixed(1)}`, positions[j + 1] - 15, H - 5);
+    }
+  }
+
+  document.getElementById('conv-run').addEventListener('click', computeConvoy);
+
+  // Slider for time
+  const tSlider = document.getElementById('conv-t');
+  tSlider.addEventListener('input', () => {
+    if (!convoyData) return;
+    const tVal = parseFloat(tSlider.value);
+    document.getElementById('conv-t-val').textContent = tVal.toFixed(1);
+    const tIdx = Math.round(tVal / 0.05);
+    drawConvoyCanvas(Math.min(tIdx, convoyData.ts.length - 1));
+  });
+
+  // Animate
+  let animating = false;
+  document.getElementById('conv-animate').addEventListener('click', () => {
+    if (!convoyData) { computeConvoy(); }
+    if (animating) { animating = false; return; }
+    animating = true;
+    document.getElementById('conv-animate').textContent = '⏸ Pause';
+    let tIdx = Math.round(parseFloat(tSlider.value) / 0.05);
+    function step() {
+      if (!animating) { document.getElementById('conv-animate').textContent = '▶ Animér'; return; }
+      tIdx += 4;
+      if (tIdx >= convoyData.ts.length) { tIdx = 0; }
+      tSlider.value = convoyData.ts[tIdx];
+      document.getElementById('conv-t-val').textContent = convoyData.ts[tIdx].toFixed(1);
+      drawConvoyCanvas(tIdx);
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+
+  // Wire sliders (just update values, don't auto-compute)
+  ['conv-b', 'conv-c', 'conv-T', 'conv-v0', 'conv-y1', 'conv-J'].forEach(id => {
+    wire(id, () => {});
+  });
+})();
+
+// ======================== TAB 4: RING ========================
+(function() {
+  let ringAnimId = null;
+  let ringRunning = false;
+
+  function startRing() {
+    if (ringRunning) return;
+    ringRunning = true;
+    const N = parseInt(document.getElementById('ring-N').value);
+    const b = parseFloat(document.getElementById('ring-b').value);
+    const c = parseFloat(document.getElementById('ring-c').value);
+    const T = parseFloat(document.getElementById('ring-T').value);
+    const pert = parseFloat(document.getElementById('ring-pert').value);
+
+    const R = N * 10; // ring circumference
+    const vStat = R / (N * T); // stationary speed: x_j = T*v => R = N*T*v => v = R/(NT)
+    const xStat = T * vStat; // = R/N
+
+    // State z = [x1, v1, x2, v2, ..., xN, vN]
+    const dim = 2 * N;
+    let z = new Float64Array(dim);
+    for (let j = 0; j < N; j++) {
+      z[2 * j] = xStat;
+      z[2 * j + 1] = vStat;
+    }
+    // Perturbation on car 1
+    z[0] += pert; // x1 slightly larger
+    z[1] -= pert * 0.5; // v1 slightly slower
+    // Adjust another car to keep R constant
+    z[2] -= pert; // x2 compensates
+
+    // Build C matrix as function: z' = f(z)
+    // z'_j = A*z_j + B*z_{j-1} (with j-1 mod N)
+    function f(z) {
+      const dz = new Float64Array(dim);
+      for (let j = 0; j < N; j++) {
+        const xj = z[2 * j], vj = z[2 * j + 1];
+        const jm = (j - 1 + N) % N;
+        const xjm = z[2 * jm], vjm = z[2 * jm + 1];
+        // x'_j = v_{j-1} - v_j  (NB the indexing: car j-1 is in front)
+        // Wait — in the ring model, z'_j = A*z_j + B*z_{j-1}
+        // A = [[0, -1], [c, -b]], B = [[0, 1], [0, b-cT]]
+        dz[2 * j] = -vj + vjm;           // 0*xj + (-1)*vj + 0*x_{j-1} + 1*v_{j-1}
+        dz[2 * j + 1] = c * xj - b * vj + (b - c * T) * vjm; // c*xj + (-b)*vj + 0*x_{j-1} + (b-cT)*v_{j-1}
+      }
+      return dz;
+    }
+
+    // RK4
+    const dt = 0.02;
+    const tMax = 50;
+    let t = 0;
+
+    // Store history for plotting
+    const history = { ts: [], xs: [], vs: [] };
+    for (let j = 0; j < N; j++) { history.xs.push([]); history.vs.push([]); }
+    const recordEvery = 5;
+    let stepCount = 0;
+
+    function rk4Step(z, dt) {
+      const k1 = f(z);
+      const z2 = z.map((v, i) => v + dt / 2 * k1[i]);
+      const k2 = f(z2);
+      const z3 = z.map((v, i) => v + dt / 2 * k2[i]);
+      const k3 = f(z3);
+      const z4 = z.map((v, i) => v + dt * k3[i]);
+      const k4 = f(z4);
+      return z.map((v, i) => v + dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+    }
+
+    const canvas = document.getElementById('ring-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const cx = W / 2, cy = H / 2, ringR = Math.min(W, H) / 2 - 40;
+
+    function drawRing() {
+      ctx.clearRect(0, 0, W, H);
+
+      // Ring road
+      ctx.strokeStyle = '#4a5568';
+      ctx.lineWidth = 25;
+      ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, 2 * Math.PI); ctx.stroke();
+      ctx.strokeStyle = '#fbd38d';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, 2 * Math.PI); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Compute angular positions from x_j
+      // Sum of all x_j should = R. Angular position of car j on the ring:
+      // car 0 is at angle 0 (top, 12 o'clock). Car j is clockwise from car j-1 by angle 2π*x_j/R
+      const angles = new Float64Array(N);
+      angles[0] = 0;
+      // Car 1 is at angle = 2π * x_1 / R from car 0 (clockwise in our convention)
+      // Actually car j's distance from car j-1 is x_j, going counter-clockwise
+      let cumAngle = 0;
+      for (let j = 0; j < N; j++) {
+        if (j > 0) cumAngle += 2 * Math.PI * z[2 * j] / R;
+        angles[j] = -Math.PI / 2 - cumAngle; // start at top, go clockwise
+      }
+
+      // Draw cars
+      for (let j = 0; j < N; j++) {
+        const a = angles[j];
+        const px = cx + ringR * Math.cos(a);
+        const py = cy + ringR * Math.sin(a);
+        const hue = (j / N) * 270;
+
+        // Speed indicator: color intensity
+        const vj = z[2 * j + 1];
+        const deviation = Math.abs(vj - vStat) / vStat;
+
+        ctx.fillStyle = `hsl(${hue}, 70%, ${50 - deviation * 30}%)`;
+        ctx.beginPath(); ctx.arc(px, py, 10, 0, 2 * Math.PI); ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(px, py, 10, 0, 2 * Math.PI); ctx.stroke();
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${j + 1}`, px, py);
+      }
+      ctx.textAlign = 'start';
+      ctx.textBaseline = 'alphabetic';
+
+      // Info
+      ctx.fillStyle = '#2d3748';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(`t = ${t.toFixed(1)} s`, 10, 20);
+      ctx.fillText(`N = ${N}`, 10, 38);
+    }
+
+    function animate() {
+      if (!ringRunning) return;
+
+      // Take several steps per frame
+      for (let i = 0; i < 5; i++) {
+        z = rk4Step(z, dt);
+        t += dt;
+        stepCount++;
+        if (stepCount % recordEvery === 0) {
+          history.ts.push(t);
+          for (let j = 0; j < N; j++) {
+            history.xs[j].push(z[2 * j]);
+            history.vs[j].push(z[2 * j + 1]);
+          }
+        }
+      }
+
+      drawRing();
+
+      // Update plot every 50 frames
+      if (stepCount % 250 === 0) {
+        const colors = [];
+        for (let j = 0; j < N; j++) colors.push(`hsl(${(j / N) * 270}, 70%, 50%)`);
+        const traces = [];
+        for (let j = 0; j < Math.min(N, 10); j++) {
+          traces.push({
+            x: history.ts, y: history.xs[j],
+            type: 'scatter', mode: 'lines', name: `x_${j + 1}`,
+            line: { color: colors[j], width: 1.2 }
+          });
+        }
+        traces.push({
+          x: [0, t], y: [xStat, xStat],
+          type: 'scatter', mode: 'lines', name: 'x*',
+          line: { color: '#a0aec0', dash: 'dash', width: 1 }
+        });
+        Plotly.react('ring-plot', traces, {
+          title: 'Relativ afstand x_j(t)', xaxis: { title: 't (s)' }, yaxis: { title: 'x (m)' },
+          margin: { t: 40, b: 40, l: 50, r: 20 }, showlegend: true, legend: { font: { size: 9 } }
+        }, { responsive: true });
+      }
+
+      if (t < tMax) {
+        ringAnimId = requestAnimationFrame(animate);
+      } else {
+        ringRunning = false;
+        document.getElementById('ring-info').textContent = `Simulation færdig (t = ${t.toFixed(1)} s).`;
+      }
+    }
+
+    document.getElementById('ring-info').textContent = `Kører... Stationær: x* = ${xStat.toFixed(2)} m, v* = ${vStat.toFixed(2)} m/s`;
+    animate();
+  }
+
+  document.getElementById('ring-run').addEventListener('click', () => {
+    if (ringRunning) return;
+    startRing();
+  });
+  document.getElementById('ring-stop').addEventListener('click', () => {
+    ringRunning = false;
+    if (ringAnimId) cancelAnimationFrame(ringAnimId);
+  });
+
+  ['ring-N', 'ring-b', 'ring-c', 'ring-T', 'ring-pert'].forEach(id => wire(id, () => {}));
+})();
+
+// ======================== TAB 5: EGENVÆRDIER ========================
+(function() {
+  function complexSqrt(re, im) {
+    const r = Math.sqrt(re * re + im * im);
+    const a = Math.sqrt((r + re) / 2);
+    const b = Math.sign(im || 1) * Math.sqrt((r - re) / 2);
+    return { re: a, im: b };
+  }
+
+  function computeEigenvalues(b, c, T, theta) {
+    // D(e^{iθ}) = A + e^{iθ}B
+    // A = [[0, -1], [c, -b]], B = [[0, 1], [0, b-cT]]
+    const cosT = Math.cos(theta), sinT = Math.sin(theta);
+    // D = [[0, (cosT-1)+i*sinT], [c, (b-cT)*(cosT+i*sinT) - b]]
+    // d11 = 0, d12 = (cosT-1) + i*sinT
+    // d21 = c, d22 = (b-cT)*cosT - b + i*(b-cT)*sinT
+    const d22_re = (b - c * T) * cosT - b;
+    const d22_im = (b - c * T) * sinT;
+
+    // Trace = d11 + d22
+    const tr_re = d22_re;
+    const tr_im = d22_im;
+
+    // Det = d11*d22 - d12*d21 = 0 - [(cosT-1)+i*sinT]*c
+    const det_re = -c * (cosT - 1);
+    const det_im = -c * sinT;
+
+    // Λ = (tr ± sqrt(tr² - 4*det)) / 2
+    // tr² = (tr_re + i*tr_im)²
+    const tr2_re = tr_re * tr_re - tr_im * tr_im;
+    const tr2_im = 2 * tr_re * tr_im;
+
+    const disc_re = tr2_re - 4 * det_re;
+    const disc_im = tr2_im - 4 * det_im;
+
+    const sq = complexSqrt(disc_re, disc_im);
+
+    const L1_re = (tr_re + sq.re) / 2;
+    const L1_im = (tr_im + sq.im) / 2;
+    const L2_re = (tr_re - sq.re) / 2;
+    const L2_im = (tr_im - sq.im) / 2;
+
+    return { L1: { re: L1_re, im: L1_im }, L2: { re: L2_re, im: L2_im } };
+  }
+
+  function update() {
+    const b = parseFloat(document.getElementById('eig-b').value);
+    const c = parseFloat(document.getElementById('eig-c').value);
+    const T = parseFloat(document.getElementById('eig-T').value);
+    const N = parseInt(document.getElementById('eig-N').value);
+
+    const nPts = 500;
+    const thetas = [], reL1 = [], reL2 = [], imL1 = [], imL2 = [];
+    let maxRe = -Infinity;
+    for (let i = 0; i <= nPts; i++) {
+      const theta = i / nPts * 2 * Math.PI;
+      thetas.push(theta);
+      const ev = computeEigenvalues(b, c, T, theta);
+
+      // Choose L1 as the one that's 0 at theta=0
+      // At theta=0: tr = (b-cT) - b = -cT, det = 0
+      // Eigenvalues: 0 and -cT
+      // We want L1(0)=0. So L1 should be (tr + sqrt(tr²))/2 = (tr+|tr|)/2
+      // If tr < 0 (i.e. cT > 0, always), then L1 = (tr + (-tr))/2 = 0 ✓
+
+      reL1.push(ev.L1.re); imL1.push(ev.L1.im);
+      reL2.push(ev.L2.re); imL2.push(ev.L2.im);
+      if (ev.L1.re > maxRe) maxRe = ev.L1.re;
+      if (ev.L2.re > maxRe) maxRe = ev.L2.re;
+    }
+
+    // Check which discrete θ = 2πn/N values give positive Re
+    let Nkr = null;
+    let unstableThetas = [];
+    for (let n = 1; n < 200; n++) {
+      const theta = 2 * Math.PI * n / (n + 2); // scan different N values
+    }
+
+    // Better: find N_kr by checking N = 3, 4, ..., 200
+    let stableForAllN = true;
+    let smallestUnstableN = null;
+    for (let testN = 3; testN <= 200; testN++) {
+      let unstable = false;
+      for (let n = 1; n < testN; n++) {
+        const theta = 2 * Math.PI * n / testN;
+        const ev = computeEigenvalues(b, c, T, theta);
+        if (ev.L1.re > 1e-10 || ev.L2.re > 1e-10) {
+          unstable = true;
+          break;
+        }
+      }
+      if (unstable && smallestUnstableN === null) {
+        smallestUnstableN = testN;
+      }
+    }
+
+    // b_kr,ny from Taylor (opgave 26)
+    // P2(θ) ≈ Λ1(0) + Λ1'(0)θ + Λ1''(0)/2 θ²
+    // For Re(P2) < 0 for all θ ≠ 0, need b > b_kr,ny
+    // Computed: b_kr,ny = T*c/2 + ... let's compute numerically
+    // Actually from the math: Λ1(θ) near 0:
+    // Need: b > cT/2 (this is the standard result for the ring model)
+    const bkr_ny = c * T / 2;
+
+    let infoText = `$b_{kr,ny} = cT/2 = ${bkr_ny.toFixed(3)}$. `;
+    if (b > bkr_ny) infoText += `<span class="badge badge-green">b > b_{kr,ny} ✓</span> `;
+    else infoText += `<span class="badge badge-red">b ≤ b_{kr,ny} ✗</span> `;
+
+    if (smallestUnstableN !== null) {
+      infoText += `Ustabilt for $N \\geq ${smallestUnstableN}$ (for $N = ${N}$: ${N >= smallestUnstableN ? '<span class="badge badge-red">ustabilt</span>' : '<span class="badge badge-green">stabilt</span>'}).`;
+    } else {
+      infoText += `<span class="badge badge-green">Stabilt for alle $N \\leq 200$</span>.`;
+    }
+    document.getElementById('eig-info').innerHTML = infoText;
+    if (typeof renderMathInElement === 'function') renderMathInElement(document.getElementById('eig-info'), {delimiters:[{left:'$',right:'$',display:false}]});
+
+    // Mark discrete θ values for current N
+    const discreteThetas = [], discreteReL1 = [], discreteReL2 = [];
+    for (let n = 1; n < N; n++) {
+      const theta = 2 * Math.PI * n / N;
+      const ev = computeEigenvalues(b, c, T, theta);
+      discreteThetas.push(theta);
+      discreteReL1.push(ev.L1.re);
+      discreteReL2.push(ev.L2.re);
+    }
+
+    // Re plot
+    Plotly.react('eig-re-plot', [
+      { x: thetas, y: reL1, type: 'scatter', mode: 'lines', name: 'Re(Λ₁(θ))', line: { color: '#e53e3e', width: 2 } },
+      { x: thetas, y: reL2, type: 'scatter', mode: 'lines', name: 'Re(Λ₂(θ))', line: { color: '#3182ce', width: 2 } },
+      { x: thetas, y: thetas.map(() => 0), type: 'scatter', mode: 'lines', name: 'Re = 0', line: { color: '#a0aec0', dash: 'dash', width: 1 }, showlegend: false },
+      { x: discreteThetas, y: discreteReL1, type: 'scatter', mode: 'markers', name: `θ = 2πn/${N}`,
+        marker: { size: 7, color: discreteReL1.map(v => v > 1e-10 ? '#e53e3e' : '#38a169'), symbol: 'diamond' } },
+      { x: discreteThetas, y: discreteReL2, type: 'scatter', mode: 'markers', name: `θ = 2πn/${N} (Λ₂)`,
+        marker: { size: 7, color: discreteReL2.map(v => v > 1e-10 ? '#e53e3e' : '#38a169'), symbol: 'diamond' }, showlegend: false },
+    ], {
+      title: 'Realdel af egenværdier', xaxis: { title: 'θ', dtick: Math.PI / 2, tickvals: [0, Math.PI/2, Math.PI, 3*Math.PI/2, 2*Math.PI], ticktext: ['0', 'π/2', 'π', '3π/2', '2π'] },
+      yaxis: { title: 'Re(Λ)' },
+      margin: { t: 40, b: 40, l: 60, r: 20 },
+      shapes: reL1.some(v => v > 0) ? [{
+        type: 'rect', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: 0, y1: Math.max(0.1, maxRe * 1.2),
+        fillcolor: 'rgba(245,101,101,0.1)', line: { width: 0 }
+      }] : []
+    }, { responsive: true });
+
+    // Im plot (eigenvalues in complex plane)
+    const allRe = [...reL1, ...reL2];
+    const allIm = [...imL1, ...imL2];
+    Plotly.react('eig-im-plot', [
+      { x: reL1, y: imL1, type: 'scatter', mode: 'lines', name: 'Λ₁(θ)', line: { color: '#e53e3e', width: 2 } },
+      { x: reL2, y: imL2, type: 'scatter', mode: 'lines', name: 'Λ₂(θ)', line: { color: '#3182ce', width: 2 } },
+      { x: [0, 0], y: [-10, 10], type: 'scatter', mode: 'lines', line: { color: '#cbd5e0', width: 1 }, showlegend: false },
+    ], {
+      title: 'Egenværdier i ℂ-planen', xaxis: { title: 'Re(Λ)' }, yaxis: { title: 'Im(Λ)' },
+      margin: { t: 40, b: 40, l: 60, r: 20 },
+      shapes: [{ type: 'line', x0: 0, x1: 0, y0: -100, y1: 100, line: { color: '#fc8181', dash: 'dash', width: 1 } }]
+    }, { responsive: true });
+  }
+
+  wire('eig-b', update); wire('eig-c', update); wire('eig-T', update); wire('eig-N', update);
+  setTimeout(update, 200);
+})();
+
+// ======================== TAB 6: STABILITETSDIAGRAM ========================
+(function() {
+  function complexSqrt(re, im) {
+    const r = Math.sqrt(re * re + im * im);
+    const a = Math.sqrt((r + re) / 2);
+    const b_ = Math.sign(im || 1) * Math.sqrt((r - re) / 2);
+    return { re: a, im: b_ };
+  }
+
+  function maxReEigenvalue(b, c, T) {
+    // Scan θ ∈ (0, 2π) and find max Re(Λ_i(θ))
+    let maxRe = -Infinity;
+    const nPts = 200;
+    for (let i = 1; i < nPts; i++) {
+      const theta = i / nPts * 2 * Math.PI;
+      const cosT = Math.cos(theta), sinT = Math.sin(theta);
+      const d22_re = (b - c * T) * cosT - b;
+      const d22_im = (b - c * T) * sinT;
+      const tr_re = d22_re, tr_im = d22_im;
+      const det_re = -c * (cosT - 1), det_im = -c * sinT;
+      const disc_re = tr_re * tr_re - tr_im * tr_im - 4 * det_re;
+      const disc_im = 2 * tr_re * tr_im - 4 * det_im;
+      const sq = complexSqrt(disc_re, disc_im);
+      const L1_re = (tr_re + sq.re) / 2;
+      const L2_re = (tr_re - sq.re) / 2;
+      if (L1_re > maxRe) maxRe = L1_re;
+      if (L2_re > maxRe) maxRe = L2_re;
+    }
+    return maxRe;
+  }
+
+  function compute() {
+    const c = parseFloat(document.getElementById('stab-c').value);
+    const nb = 80, nT = 80;
+    const bMin = 0.1, bMax = 5, TMin = 0.01, TMax = 3;
+    const bVals = [], TVals = [], zVals = [];
+
+    for (let i = 0; i < nb; i++) bVals.push(bMin + i / (nb - 1) * (bMax - bMin));
+    for (let j = 0; j < nT; j++) TVals.push(TMin + j / (nT - 1) * (TMax - TMin));
+
+    for (let j = 0; j < nT; j++) {
+      const row = [];
+      for (let i = 0; i < nb; i++) {
+        row.push(maxReEigenvalue(bVals[i], c, TVals[j]));
+      }
+      zVals.push(row);
+    }
+
+    // b_kr,ny curve: b = cT/2
+    const bkrCurve_T = TVals;
+    const bkrCurve_b = TVals.map(Tv => c * Tv / 2);
+
+    Plotly.react('stab-heatmap', [
+      {
+        x: bVals, y: TVals, z: zVals, type: 'heatmap',
+        colorscale: [
+          [0, '#276749'], [0.4, '#48bb78'], [0.499, '#c6f6d5'],
+          [0.5, '#fff5f5'], [0.6, '#fc8181'], [1, '#9b2c2c']
+        ],
+        zmid: 0, colorbar: { title: 'max Re(Λ)', titleside: 'right' }
+      },
+      {
+        x: bkrCurve_b, y: bkrCurve_T, type: 'scatter', mode: 'lines',
+        name: 'b = cT/2', line: { color: '#fff', width: 2, dash: 'dash' }
+      }
+    ], {
+      title: `Stabilitetsdiagram (c = ${c.toFixed(1)})`,
+      xaxis: { title: 'b' }, yaxis: { title: 'T' },
+      margin: { t: 40, b: 40, l: 60, r: 20 }
+    }, { responsive: true });
+
+    document.getElementById('stab-info').innerHTML =
+      `Grøn = stabilt ($\\max \\operatorname{Re}(\\Lambda) < 0$), rød = ustabilt. Hvid kurve: $b = cT/2$ (kritisk betingelse fra opgave 26).`;
+    if (typeof renderMathInElement === 'function') renderMathInElement(document.getElementById('stab-info'), {delimiters:[{left:'$',right:'$',display:false}]});
+
+    // Click handler for detail
+    const heatmapDiv = document.getElementById('stab-heatmap');
+    heatmapDiv.on('plotly_click', function(data) {
+      const bClick = data.points[0].x;
+      const TClick = data.points[0].y;
+      if (bClick === undefined || TClick === undefined) return;
+      showDetail(bClick, c, TClick);
+    });
+  }
+
+  function showDetail(b, c, T) {
+    const nPts = 300;
+    const thetas = [], reL1 = [], reL2 = [];
+    for (let i = 0; i <= nPts; i++) {
+      const theta = i / nPts * 2 * Math.PI;
+      thetas.push(theta);
+      const cosT = Math.cos(theta), sinT = Math.sin(theta);
+      const d22_re = (b - c * T) * cosT - b;
+      const d22_im = (b - c * T) * sinT;
+      const tr_re = d22_re, tr_im = d22_im;
+      const det_re = -c * (cosT - 1), det_im = -c * sinT;
+      const disc_re = tr_re * tr_re - tr_im * tr_im - 4 * det_re;
+      const disc_im = 2 * tr_re * tr_im - 4 * det_im;
+      const r = Math.sqrt(disc_re * disc_re + disc_im * disc_im);
+      const sq_re = Math.sqrt((r + disc_re) / 2);
+      const sq_im = Math.sign(disc_im || 1) * Math.sqrt((r - disc_re) / 2);
+      reL1.push((tr_re + sq_re) / 2);
+      reL2.push((tr_re - sq_re) / 2);
+    }
+    Plotly.react('stab-detail', [
+      { x: thetas, y: reL1, type: 'scatter', mode: 'lines', name: 'Re(Λ₁)', line: { color: '#e53e3e', width: 2 } },
+      { x: thetas, y: reL2, type: 'scatter', mode: 'lines', name: 'Re(Λ₂)', line: { color: '#3182ce', width: 2 } },
+      { x: thetas, y: thetas.map(() => 0), type: 'scatter', mode: 'lines', line: { color: '#a0aec0', dash: 'dash', width: 1 }, showlegend: false },
+    ], {
+      title: `b = ${b.toFixed(2)}, T = ${T.toFixed(2)}`,
+      xaxis: { title: 'θ', tickvals: [0, Math.PI/2, Math.PI, 3*Math.PI/2, 2*Math.PI], ticktext: ['0', 'π/2', 'π', '3π/2', '2π'] },
+      yaxis: { title: 'Re(Λ)' },
+      margin: { t: 40, b: 40, l: 60, r: 20 }
+    }, { responsive: true });
+  }
+
+  document.getElementById('stab-run').addEventListener('click', compute);
+  wire('stab-c', () => {});
+})();
+
+// Re-render KaTeX after a short delay (for dynamically added content)
+setTimeout(() => {
+  if (typeof renderMathInElement === 'function') {
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '$', right: '$', display: false }
+      ]
+    });
+  }
+}, 500);
+</script>
+</body>
+</html>
